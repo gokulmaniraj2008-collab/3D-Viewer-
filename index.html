@@ -28,12 +28,8 @@
   <header class="top"><h1>3D Lion Viewer</h1><div class="sub">Interactive GLB model · drag to orbit · scroll to zoom</div></header>
   <aside class="panel">
     <h2>Model controls</h2>
-    <button id="reset">Reset camera</button><button id="wire">Toggle wireframe</button><button id="spin">Auto-rotate: Off</button>
-    <label class="filelabel" for="file">Choose 3D model file</label>
+    <label class="filelabel" for="file">Upload 3D Model</label>
     <input id="file" type="file" accept=".glb,model/gltf-binary">
-    <div id="filename" class="hint">No file selected</div>
-    <button id="upload" disabled>Upload &amp; View Model</button>
-    <div class="hint">Choose a .glb file, then tap Upload & View Model. The model is previewed in your browser; it is not saved to a server.</div>
   </aside>
   <div class="status" id="status">Loading lion.glb…</div>
   <script type="module">
@@ -56,10 +52,16 @@
     function setWire(v){if(!model)return;model.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if('wireframe'in m)m.wireframe=v;});}});}
     function show(g){if(model){scene.remove(model);model.traverse(o=>{if(o.geometry)o.geometry.dispose();});}model=g.scene;scene.add(model);fitModel(model);setWire(wire);status.textContent='Lion model ready · drag to rotate';}
     loader.load('./lion.glb',show,undefined,()=>{status.textContent='Could not auto-load lion.glb — use “Load another”.';});
-    document.getElementById('reset').onclick=()=>{if(model)fitModel(model);};
-    document.getElementById('wire').onclick=e=>{wire=!wire;setWire(wire);e.target.textContent=wire?'Toggle solid view':'Toggle wireframe';};
-    document.getElementById('spin').onclick=e=>{rotating=!rotating;controls.autoRotate=rotating;e.target.textContent='Auto-rotate: '+(rotating?'On':'Off');};
-    let selectedFile=null, activeUrl=null;\n    const fileInput=document.getElementById('file'), uploadButton=document.getElementById('upload'), filename=document.getElementById('filename');\n    fileInput.onchange=()=>{selectedFile=fileInput.files[0]||null;filename.textContent=selectedFile?selectedFile.name+' · '+(selectedFile.size/1024/1024).toFixed(2)+' MB':'No file selected';uploadButton.disabled=!selectedFile;};\n    uploadButton.onclick=()=>{if(!selectedFile)return;uploadButton.disabled=true;status.textContent='Loading '+selectedFile.name+'…';if(activeUrl)URL.revokeObjectURL(activeUrl);activeUrl=URL.createObjectURL(selectedFile);loader.load(activeUrl,g=>{show(g);uploadButton.disabled=false;},undefined,()=>{status.textContent='Could not load this GLB file.';uploadButton.disabled=false;});};
+    let activeUrl=null;
+    const fileInput=document.getElementById('file');
+    fileInput.onchange=()=>{
+      const selectedFile=fileInput.files[0];
+      if(!selectedFile)return;
+      if(activeUrl)URL.revokeObjectURL(activeUrl);
+      activeUrl=URL.createObjectURL(selectedFile);
+      status.textContent='Loading '+selectedFile.name+'…';
+      loader.load(activeUrl,g=>show(g),undefined,()=>{status.textContent='Could not load this GLB file. Please choose a valid .glb file.';});
+    };
     addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
     function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);} animate();
   </script>
