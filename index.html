@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Lion Viewer</title>
+  <style>
+    :root { color-scheme: dark; --panel: rgba(18,22,29,.88); --line: rgba(255,255,255,.12); }
+    * { box-sizing: border-box; }
+    html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#0b1017; color:#f4f6fa; font-family:Inter,system-ui,Arial,sans-serif; }
+    #view { position:fixed; inset:0; }
+    canvas { display:block; width:100%; height:100%; }
+    .top { position:fixed; top:18px; left:18px; z-index:2; padding:13px 16px; border:1px solid var(--line); border-radius:15px; background:var(--panel); backdrop-filter:blur(12px); }
+    h1 { font-size:16px; margin:0 0 4px; letter-spacing:.2px; }
+    .sub { color:#aab4c3; font-size:12px; }
+    .panel { position:fixed; z-index:2; right:18px; top:18px; width:min(260px,calc(100vw - 36px)); padding:14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); backdrop-filter:blur(12px); }
+    .panel h2 { font-size:13px; margin:0 0 10px; }
+    button, .filelabel { width:100%; border:1px solid var(--line); color:#f4f6fa; background:#252e3b; border-radius:10px; padding:10px 12px; font-size:13px; cursor:pointer; margin:4px 0; text-align:center; display:block; }
+    button:hover, .filelabel:hover { background:#344154; }
+    input[type=file] { display:none; }
+    .hint { color:#9ba8b8; font-size:11px; line-height:1.5; margin-top:9px; }
+    .status { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:2; padding:9px 13px; background:var(--panel); border:1px solid var(--line); border-radius:999px; color:#b9c4d2; font-size:12px; white-space:nowrap; max-width:calc(100vw - 24px); overflow:hidden; text-overflow:ellipsis; }
+    @media(max-width:600px) { .top { top:10px; left:10px; } .panel { top:auto; bottom:62px; right:10px; width:190px; padding:10px; } .panel h2 { margin-bottom:5px; } button,.filelabel { padding:8px; } .hint { display:none; } }
+  </style>
+</head>
+<body>
+  <div id="view"></div>
+  <header class="top"><h1>3D Lion Viewer</h1><div class="sub">Interactive GLB model · drag to orbit · scroll to zoom</div></header>
+  <aside class="panel">
+    <h2>Model controls</h2>
+    <button id="reset">Reset camera</button><button id="wire">Toggle wireframe</button><button id="spin">Auto-rotate: Off</button>
+    <label class="filelabel" for="file">Load another .glb / .gltf</label>
+    <input id="file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+    <div class="hint">Mouse/touch: rotate · scroll/pinch: zoom · right-drag: pan. The lion.glb file is loaded automatically when this page is served from the included folder.</div>
+  </aside>
+  <div class="status" id="status">Loading lion.glb…</div>
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+    import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+    import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+    const host=document.getElementById('view'), status=document.getElementById('status');
+    const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b1017); scene.fog=new THREE.Fog(0x0b1017,12,35);
+    const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.01,200); camera.position.set(4.6,3.1,5.7);
+    const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15; host.appendChild(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xdceaff,0x46301b,2));
+    const key=new THREE.DirectionalLight(0xffe1b4,3.2); key.position.set(4,7,5); scene.add(key);
+    const fill=new THREE.DirectionalLight(0x9bbcff,1.3); fill.position.set(-5,3,-4); scene.add(fill);
+    const rim=new THREE.DirectionalLight(0xffa84d,2); rim.position.set(0,4,-6); scene.add(rim);
+    const ground=new THREE.Mesh(new THREE.CircleGeometry(12,96),new THREE.MeshStandardMaterial({color:0x18212c,roughness:.95})); ground.rotation.x=-Math.PI/2; ground.position.y=-.035; scene.add(ground);
+    const grid=new THREE.GridHelper(20,40,0x334252,0x202b38); grid.position.y=-.02; scene.add(grid);
+    const controls=new OrbitControls(camera,renderer.domElement); controls.target.set(0,.9,0); controls.enableDamping=true; controls.dampingFactor=.06; controls.minDistance=1.2; controls.maxDistance=18; controls.maxPolarAngle=Math.PI*.49;
+    const loader=new GLTFLoader(); let model=null,wire=false,rotating=false;
+    function fitModel(root){const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());root.position.sub(center);root.position.y+=size.y/2;controls.target.set(0,size.y*.42,0);const m=Math.max(size.x,size.y,size.z);camera.position.set(m*1.65,m*1.05,m*1.9);camera.near=Math.max(.01,m/1000);camera.far=m*100;camera.updateProjectionMatrix();controls.minDistance=m*.35;controls.maxDistance=m*8;controls.update();}
+    function setWire(v){if(!model)return;model.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if('wireframe'in m)m.wireframe=v;});}});}
+    function show(g){if(model){scene.remove(model);model.traverse(o=>{if(o.geometry)o.geometry.dispose();});}model=g.scene;scene.add(model);fitModel(model);setWire(wire);status.textContent='Lion model ready · drag to rotate';}
+    loader.load('./lion.glb',show,undefined,()=>{status.textContent='Could not auto-load lion.glb — use “Load another”.';});
+    document.getElementById('reset').onclick=()=>{if(model)fitModel(model);};
+    document.getElementById('wire').onclick=e=>{wire=!wire;setWire(wire);e.target.textContent=wire?'Toggle solid view':'Toggle wireframe';};
+    document.getElementById('spin').onclick=e=>{rotating=!rotating;controls.autoRotate=rotating;e.target.textContent='Auto-rotate: '+(rotating?'On':'Off');};
+    document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);loader.load(u,g=>{show(g);URL.revokeObjectURL(u);},undefined,()=>{status.textContent='Could not load selected model.';URL.revokeObjectURL(u);});};
+    addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+    function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);} animate();
+  </script>
+</body>
+</html>
