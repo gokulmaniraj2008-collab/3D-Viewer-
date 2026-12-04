@@ -32,6 +32,7 @@
     <input id="file" type="file" accept=".glb,model/gltf-binary">
   </aside>
   <div class="status" id="status">Loading lion.glb…</div>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
   <script type="module">
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
     import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
@@ -50,8 +51,8 @@
     const loader=new GLTFLoader(); let model=null,wire=false,rotating=false;
     function fitModel(root){const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());root.position.sub(center);root.position.y+=size.y/2;controls.target.set(0,size.y*.42,0);const m=Math.max(size.x,size.y,size.z);camera.position.set(m*1.65,m*1.05,m*1.9);camera.near=Math.max(.01,m/1000);camera.far=m*100;camera.updateProjectionMatrix();controls.minDistance=m*.35;controls.maxDistance=m*8;controls.update();}
     function setWire(v){if(!model)return;model.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if('wireframe'in m)m.wireframe=v;});}});}
-    function show(g){if(model){scene.remove(model);model.traverse(o=>{if(o.geometry)o.geometry.dispose();});}model=g.scene;scene.add(model);fitModel(model);setWire(wire);status.textContent='Lion model ready · drag to rotate';}
-    loader.load('./lion.glb',show,undefined,()=>{status.textContent='Could not auto-load lion.glb — use “Load another”.';});
+    function show(g){if(model){scene.remove(model);model.traverse(o=>{if(o.geometry)o.geometry.dispose();});}model=g.scene;scene.add(model);fitModel(model);setWire(wire);status.textContent='3D model ready · drag to rotate';}
+    loader.load('./lion.glb',show,undefined,(error)=>{console.warn('Default model unavailable:',error);status.textContent='Choose a GLB file to begin';});
     let activeUrl=null;
     const fileInput=document.getElementById('file');
     fileInput.onchange=()=>{
@@ -60,7 +61,7 @@
       if(activeUrl)URL.revokeObjectURL(activeUrl);
       activeUrl=URL.createObjectURL(selectedFile);
       status.textContent='Loading '+selectedFile.name+'…';
-      loader.load(activeUrl,g=>show(g),undefined,()=>{status.textContent='Could not load this GLB file. Please choose a valid .glb file.';});
+      loader.load(activeUrl,g=>{show(g);status.textContent=selectedFile.name+' loaded · drag to rotate';},undefined,(error)=>{console.error('GLB load failed:',error);status.textContent='Could not load '+selectedFile.name+' — check that it is a valid .glb file';});
     };
     addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
     function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);} animate();
