@@ -16,7 +16,7 @@
     .panel { position:fixed; z-index:2; right:18px; top:18px; width:min(260px,calc(100vw - 36px)); padding:14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); backdrop-filter:blur(12px); }
     .panel h2 { font-size:13px; margin:0 0 10px; }
     button, .filelabel { width:100%; border:1px solid var(--line); color:#f4f6fa; background:#252e3b; border-radius:10px; padding:10px 12px; font-size:13px; cursor:pointer; margin:4px 0; text-align:center; display:block; }
-    button:hover, .filelabel:hover { background:#344154; }
+    button:hover, .filelabel:hover { background:#344154; } button:disabled { opacity:.45; cursor:not-allowed; }
     input[type=file] { display:none; }
     .hint { color:#9ba8b8; font-size:11px; line-height:1.5; margin-top:9px; }
     .status { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:2; padding:9px 13px; background:var(--panel); border:1px solid var(--line); border-radius:999px; color:#b9c4d2; font-size:12px; white-space:nowrap; max-width:calc(100vw - 24px); overflow:hidden; text-overflow:ellipsis; }
@@ -29,9 +29,11 @@
   <aside class="panel">
     <h2>Model controls</h2>
     <button id="reset">Reset camera</button><button id="wire">Toggle wireframe</button><button id="spin">Auto-rotate: Off</button>
-    <label class="filelabel" for="file">Load another .glb / .gltf</label>
-    <input id="file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
-    <div class="hint">Mouse/touch: rotate · scroll/pinch: zoom · right-drag: pan. The lion.glb file is loaded automatically when this page is served from the included folder.</div>
+    <label class="filelabel" for="file">Choose 3D model file</label>
+    <input id="file" type="file" accept=".glb,model/gltf-binary">
+    <div id="filename" class="hint">No file selected</div>
+    <button id="upload" disabled>Upload &amp; View Model</button>
+    <div class="hint">Choose a .glb file, then tap Upload & View Model. The model is previewed in your browser; it is not saved to a server.</div>
   </aside>
   <div class="status" id="status">Loading lion.glb…</div>
   <script type="module">
@@ -57,7 +59,7 @@
     document.getElementById('reset').onclick=()=>{if(model)fitModel(model);};
     document.getElementById('wire').onclick=e=>{wire=!wire;setWire(wire);e.target.textContent=wire?'Toggle solid view':'Toggle wireframe';};
     document.getElementById('spin').onclick=e=>{rotating=!rotating;controls.autoRotate=rotating;e.target.textContent='Auto-rotate: '+(rotating?'On':'Off');};
-    document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);loader.load(u,g=>{show(g);URL.revokeObjectURL(u);},undefined,()=>{status.textContent='Could not load selected model.';URL.revokeObjectURL(u);});};
+    let selectedFile=null, activeUrl=null;\n    const fileInput=document.getElementById('file'), uploadButton=document.getElementById('upload'), filename=document.getElementById('filename');\n    fileInput.onchange=()=>{selectedFile=fileInput.files[0]||null;filename.textContent=selectedFile?selectedFile.name+' · '+(selectedFile.size/1024/1024).toFixed(2)+' MB':'No file selected';uploadButton.disabled=!selectedFile;};\n    uploadButton.onclick=()=>{if(!selectedFile)return;uploadButton.disabled=true;status.textContent='Loading '+selectedFile.name+'…';if(activeUrl)URL.revokeObjectURL(activeUrl);activeUrl=URL.createObjectURL(selectedFile);loader.load(activeUrl,g=>{show(g);uploadButton.disabled=false;},undefined,()=>{status.textContent='Could not load this GLB file.';uploadButton.disabled=false;});};
     addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
     function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);} animate();
   </script>
