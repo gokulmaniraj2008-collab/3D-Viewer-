@@ -54,7 +54,7 @@
       const host = document.getElementById('view');
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0b1017);
-      scene.fog = new THREE.Fog(0x0b1017, 20, 70);
+      scene.fog = new THREE.Fog(0x0b1017, 250, 700);
 
       const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.01, 10000);
       camera.position.set(4.6, 3.1, 5.7);
@@ -144,13 +144,29 @@
           throw new Error('The model has invalid or zero-size geometry.');
         }
 
+        // Some exporters (including this train model) omit vertex normals.
+        // Generate them so standard materials do not render black or incorrectly lit.
+        root.traverse(object => {
+          if (object.isMesh && object.geometry && !object.geometry.getAttribute('normal')) {
+            object.geometry.computeVertexNormals();
+          }
+        });
+
         root.position.sub(center);
         root.updateMatrixWorld(true);
-        const distance = largest * 2.2;
+
+        // Fit the complete model to both portrait and landscape screens.
+        const sphere = new THREE.Sphere();
+        bounds.getBoundingSphere(sphere);
+        const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+        const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
+        const limitingFov = Math.min(verticalFov, horizontalFov);
+        const distance = Math.max(sphere.radius / Math.sin(limitingFov / 2) * 1.2, largest * 0.8);
+        const direction = new THREE.Vector3(0.9, 0.58, 1).normalize();
         controls.target.set(0, 0, 0);
-        camera.position.set(distance * 0.9, distance * 0.58, distance);
+        camera.position.copy(direction.multiplyScalar(distance));
         camera.near = Math.max(largest / 10000, 0.0001);
-        camera.far = Math.max(largest * 100, 100);
+        camera.far = Math.max(distance + largest * 20, 100);
         camera.updateProjectionMatrix();
         controls.minDistance = Math.max(largest * 0.02, 0.001);
         controls.maxDistance = largest * 30;
