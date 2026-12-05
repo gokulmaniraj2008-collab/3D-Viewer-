@@ -54,7 +54,7 @@
       const host = document.getElementById('view');
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0b1017);
-      scene.fog = new THREE.Fog(0x0b1017, 250, 700);
+      // Avoid fog hiding large models.\n      scene.fog = null;
 
       const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.01, 10000);
       camera.position.set(4.6, 3.1, 5.7);
@@ -147,9 +147,20 @@
         // Some exporters (including this train model) omit vertex normals.
         // Generate them so standard materials do not render black or incorrectly lit.
         root.traverse(object => {
-          if (object.isMesh && object.geometry && !object.geometry.getAttribute('normal')) {
-            object.geometry.computeVertexNormals();
+          if (!object.isMesh || !object.geometry) return;
+          const geometry = object.geometry;
+          if (geometry.getAttribute('position') && !geometry.getAttribute('normal')) geometry.computeVertexNormals();
+          if (geometry.getAttribute('color')) {
+            const mats = Array.isArray(object.material) ? object.material : [object.material];
+            for (const mat of mats) if (mat && 'vertexColors' in mat) mat.vertexColors = true;
           }
+          const mats = Array.isArray(object.material) ? object.material : [object.material];
+          for (const mat of mats) {
+            if (!mat) continue;
+            mat.side = THREE.DoubleSide;
+            mat.needsUpdate = true;
+          }
+          object.visible = true;
         });
 
         root.position.sub(center);
@@ -161,7 +172,7 @@
         const verticalFov = THREE.MathUtils.degToRad(camera.fov);
         const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
         const limitingFov = Math.min(verticalFov, horizontalFov);
-        const distance = Math.max(sphere.radius / Math.sin(limitingFov / 2) * 1.2, largest * 0.8);
+        const distance = Math.max(sphere.radius / Math.sin(limitingFov / 2) * 1.35, largest * 1.1);
         const direction = new THREE.Vector3(0.9, 0.58, 1).normalize();
         controls.target.set(0, 0, 0);
         camera.position.copy(direction.multiplyScalar(distance));
@@ -187,7 +198,10 @@
         }
         model = nextModel;
         scene.add(model);
-        setStatus(filename + ' loaded · drag to rotate');
+        const meshCount = [];
+        model.traverse(object => { if (object.isMesh) meshCount.push(object); });
+        if (!meshCount.length) throw new Error('The file loaded, but contains no renderable mesh objects.');
+        setStatus(filename + ' displayed · ' + meshCount.length + ' meshes · drag to rotate');
       }
 
       function loadFile(file) {
@@ -229,6 +243,9 @@
         camera.aspect = innerWidth / innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(innerWidth, innerHeight);
+        if (model) {
+          try { fitModel(model); } catch (error) { console.warn('Camera refit failed:', error); }
+        }
       });
 
       function animate() {
@@ -238,13 +255,7 @@
       }
       animate();
 
-      loader.load('./lion.glb', gltf => {
-        try { show(gltf, 'lion.glb'); }
-        catch (error) { console.warn('Default model could not be displayed:', error); setStatus('Choose a GLB file to begin'); }
-      }, undefined, error => {
-        console.info('Optional default lion.glb not found:', error);
-        setStatus('Choose a GLB file to begin');
-      });
+      setStatus('Choose a GLB file to begin');
     } catch (error) {
       console.error('Viewer startup failed:', error);
       setStatus(error.message || '3D viewer could not start. Check your internet connection and reload.', true);
