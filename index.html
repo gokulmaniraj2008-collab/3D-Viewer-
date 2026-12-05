@@ -3,68 +3,236 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>3D Lion Viewer</title>
+  <title>3D Model Viewer</title>
   <style>
-    :root { color-scheme: dark; --panel: rgba(18,22,29,.88); --line: rgba(255,255,255,.12); }
+    :root { color-scheme: dark; --panel: rgba(18,22,29,.9); --line: rgba(255,255,255,.14); }
     * { box-sizing: border-box; }
     html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#0b1017; color:#f4f6fa; font-family:Inter,system-ui,Arial,sans-serif; }
     #view { position:fixed; inset:0; }
     canvas { display:block; width:100%; height:100%; }
     .top { position:fixed; top:18px; left:18px; z-index:2; padding:13px 16px; border:1px solid var(--line); border-radius:15px; background:var(--panel); backdrop-filter:blur(12px); }
-    h1 { font-size:16px; margin:0 0 4px; letter-spacing:.2px; }
+    h1 { font-size:16px; margin:0 0 4px; }
     .sub { color:#aab4c3; font-size:12px; }
     .panel { position:fixed; z-index:2; right:18px; top:18px; width:min(260px,calc(100vw - 36px)); padding:14px; border:1px solid var(--line); border-radius:16px; background:var(--panel); backdrop-filter:blur(12px); }
     .panel h2 { font-size:13px; margin:0 0 10px; }
     button, .filelabel { width:100%; border:1px solid var(--line); color:#f4f6fa; background:#252e3b; border-radius:10px; padding:10px 12px; font-size:13px; cursor:pointer; margin:4px 0; text-align:center; display:block; }
-    button:hover, .filelabel:hover { background:#344154; } button:disabled { opacity:.45; cursor:not-allowed; }
+    button:hover, .filelabel:hover { background:#344154; }
     input[type=file] { display:none; }
     .hint { color:#9ba8b8; font-size:11px; line-height:1.5; margin-top:9px; }
-    .status { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:2; padding:9px 13px; background:var(--panel); border:1px solid var(--line); border-radius:999px; color:#b9c4d2; font-size:12px; white-space:nowrap; max-width:calc(100vw - 24px); overflow:hidden; text-overflow:ellipsis; }
+    .status { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:2; padding:9px 13px; background:var(--panel); border:1px solid var(--line); border-radius:999px; color:#b9c4d2; font-size:12px; max-width:calc(100vw - 24px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .error { color:#ffb4ab; }
     @media(max-width:600px) { .top { top:10px; left:10px; } .panel { top:auto; bottom:62px; right:10px; width:190px; padding:10px; } .panel h2 { margin-bottom:5px; } button,.filelabel { padding:8px; } .hint { display:none; } }
   </style>
 </head>
 <body>
   <div id="view"></div>
-  <header class="top"><h1>3D Lion Viewer</h1><div class="sub">Interactive GLB model · drag to orbit · scroll to zoom</div></header>
+  <header class="top"><h1>3D Model Viewer</h1><div class="sub">GLB viewer · drag to orbit · scroll to zoom</div></header>
   <aside class="panel">
     <h2>Model controls</h2>
-    <label class="filelabel" for="file">Upload 3D Model</label>
+    <label class="filelabel" for="file">Choose GLB File</label>
     <input id="file" type="file" accept=".glb,model/gltf-binary">
+    <div class="hint">Supports standard GLB files, including Draco and Meshopt-compressed geometry.</div>
   </aside>
-  <div class="status" id="status">Loading lion.glb…</div>
+  <div class="status" id="status" role="status">Starting 3D viewer…</div>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
   <script type="module">
-    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-    import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
-    import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-    const host=document.getElementById('view'), status=document.getElementById('status');
-    const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b1017); scene.fog=new THREE.Fog(0x0b1017,12,35);
-    const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.01,200); camera.position.set(4.6,3.1,5.7);
-    const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15; host.appendChild(renderer.domElement);
-    scene.add(new THREE.HemisphereLight(0xdceaff,0x46301b,2));
-    const key=new THREE.DirectionalLight(0xffe1b4,3.2); key.position.set(4,7,5); scene.add(key);
-    const fill=new THREE.DirectionalLight(0x9bbcff,1.3); fill.position.set(-5,3,-4); scene.add(fill);
-    const rim=new THREE.DirectionalLight(0xffa84d,2); rim.position.set(0,4,-6); scene.add(rim);
-    const ground=new THREE.Mesh(new THREE.CircleGeometry(12,96),new THREE.MeshStandardMaterial({color:0x18212c,roughness:.95})); ground.rotation.x=-Math.PI/2; ground.position.y=-.035; scene.add(ground);
-    const grid=new THREE.GridHelper(20,40,0x334252,0x202b38); grid.position.y=-.02; scene.add(grid);
-    const controls=new OrbitControls(camera,renderer.domElement); controls.target.set(0,.9,0); controls.enableDamping=true; controls.dampingFactor=.06; controls.minDistance=1.2; controls.maxDistance=18; controls.maxPolarAngle=Math.PI*.49;
-    const loader=new GLTFLoader(); let model=null,wire=false,rotating=false;
-    function fitModel(root){const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());root.position.sub(center);root.position.y+=size.y/2;controls.target.set(0,size.y*.42,0);const m=Math.max(size.x,size.y,size.z);camera.position.set(m*1.65,m*1.05,m*1.9);camera.near=Math.max(.01,m/1000);camera.far=m*100;camera.updateProjectionMatrix();controls.minDistance=m*.35;controls.maxDistance=m*8;controls.update();}
-    function setWire(v){if(!model)return;model.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if('wireframe'in m)m.wireframe=v;});}});}
-    function show(g){if(model){scene.remove(model);model.traverse(o=>{if(o.geometry)o.geometry.dispose();});}model=g.scene;scene.add(model);fitModel(model);setWire(wire);status.textContent='3D model ready · drag to rotate';}
-    loader.load('./lion.glb',show,undefined,(error)=>{console.warn('Default model unavailable:',error);status.textContent='Choose a GLB file to begin';});
-    let activeUrl=null;
-    const fileInput=document.getElementById('file');
-    fileInput.onchange=()=>{
-      const selectedFile=fileInput.files[0];
-      if(!selectedFile)return;
-      if(activeUrl)URL.revokeObjectURL(activeUrl);
-      activeUrl=URL.createObjectURL(selectedFile);
-      status.textContent='Loading '+selectedFile.name+'…';
-      loader.load(activeUrl,g=>{show(g);status.textContent=selectedFile.name+' loaded · drag to rotate';},undefined,(error)=>{console.error('GLB load failed:',error);status.textContent='Could not load '+selectedFile.name+' — check that it is a valid .glb file';});
+    const status = document.getElementById('status');
+    const setStatus = (message, isError = false) => {
+      status.textContent = message;
+      status.classList.toggle('error', isError);
     };
-    addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-    function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);} animate();
+
+    try {
+      const THREE = await import('three');
+      const [{ OrbitControls }, { GLTFLoader }, { DRACOLoader }, { MeshoptDecoder }] = await Promise.all([
+        import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/DRACOLoader.js'),
+        import('https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.module.js')
+      ]);
+
+      const host = document.getElementById('view');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1017);
+      scene.fog = new THREE.Fog(0x0b1017, 20, 70);
+
+      const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.01, 10000);
+      camera.position.set(4.6, 3.1, 5.7);
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+      } catch (error) {
+        throw new Error('WebGL is unavailable in this browser. Try Chrome and enable hardware acceleration.');
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      host.appendChild(renderer.domElement);
+
+      renderer.domElement.addEventListener('webglcontextlost', event => {
+        event.preventDefault();
+        setStatus('Graphics context lost. Reload the page and try again.', true);
+      });
+
+      scene.add(new THREE.HemisphereLight(0xdceaff, 0x46301b, 2));
+      const key = new THREE.DirectionalLight(0xffe1b4, 3.2);
+      key.position.set(4, 7, 5);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0x9bbcff, 1.3);
+      fill.position.set(-5, 3, -4);
+      scene.add(fill);
+      const rim = new THREE.DirectionalLight(0xffa84d, 2);
+      rim.position.set(0, 4, -6);
+      scene.add(rim);
+
+      const ground = new THREE.Mesh(
+        new THREE.CircleGeometry(12, 96),
+        new THREE.MeshStandardMaterial({ color: 0x18212c, roughness: 0.95 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.035;
+      scene.add(ground);
+      const grid = new THREE.GridHelper(20, 40, 0x334252, 0x202b38);
+      grid.position.y = -0.02;
+      scene.add(grid);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0.9, 0);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 0.01;
+      controls.maxDistance = 100000;
+      controls.maxPolarAngle = Math.PI * 0.495;
+
+      const loader = new GLTFLoader();
+      const draco = new DRACOLoader();
+      draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+      loader.setDRACOLoader(draco);
+      loader.setMeshoptDecoder(MeshoptDecoder);
+
+      let model = null;
+      let activeUrl = null;
+      let loadId = 0;
+
+      function disposeModel(root) {
+        root.traverse(object => {
+          if (object.geometry) object.geometry.dispose();
+          if (object.material) {
+            const materials = Array.isArray(object.material) ? object.material : [object.material];
+            materials.forEach(material => {
+              for (const value of Object.values(material)) {
+                if (value && value.isTexture) value.dispose();
+              }
+              material.dispose();
+            });
+          }
+        });
+      }
+
+      function fitModel(root) {
+        root.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(root);
+        if (bounds.isEmpty()) throw new Error('This GLB contains no visible 3D geometry.');
+
+        const size = bounds.getSize(new THREE.Vector3());
+        const center = bounds.getCenter(new THREE.Vector3());
+        const largest = Math.max(size.x, size.y, size.z);
+        if (!Number.isFinite(largest) || largest <= 0) {
+          throw new Error('The model has invalid or zero-size geometry.');
+        }
+
+        root.position.sub(center);
+        root.updateMatrixWorld(true);
+        const distance = largest * 2.2;
+        controls.target.set(0, 0, 0);
+        camera.position.set(distance * 0.9, distance * 0.58, distance);
+        camera.near = Math.max(largest / 10000, 0.0001);
+        camera.far = Math.max(largest * 100, 100);
+        camera.updateProjectionMatrix();
+        controls.minDistance = Math.max(largest * 0.02, 0.001);
+        controls.maxDistance = largest * 30;
+        controls.update();
+      }
+
+      function show(gltf, filename) {
+        const nextModel = gltf.scene;
+        try {
+          fitModel(nextModel);
+        } catch (error) {
+          disposeModel(nextModel);
+          throw error;
+        }
+        if (model) {
+          scene.remove(model);
+          disposeModel(model);
+        }
+        model = nextModel;
+        scene.add(model);
+        setStatus(filename + ' loaded · drag to rotate');
+      }
+
+      function loadFile(file) {
+        if (!file) return;
+        if (!file.name.toLowerCase().endsWith('.glb')) {
+          setStatus('Please choose a .glb file.', true);
+          return;
+        }
+        const thisLoad = ++loadId;
+        if (activeUrl) URL.revokeObjectURL(activeUrl);
+        activeUrl = URL.createObjectURL(file);
+        setStatus('Loading ' + file.name + '…');
+        loader.load(activeUrl, gltf => {
+          if (thisLoad !== loadId) {
+            disposeModel(gltf.scene);
+            return;
+          }
+          try {
+            show(gltf, file.name);
+          } catch (error) {
+            console.error(error);
+            setStatus(error.message || 'The model could not be displayed.', true);
+          }
+        }, event => {
+          if (event.total) setStatus('Loading ' + file.name + ' · ' + Math.round(event.loaded / event.total * 100) + '%');
+        }, error => {
+          if (thisLoad !== loadId) return;
+          console.error('GLB load failed:', error);
+          setStatus('Could not load this GLB. It may be damaged or use unsupported data.', true);
+        });
+      }
+
+      document.getElementById('file').addEventListener('change', event => {
+        loadFile(event.target.files && event.target.files[0]);
+        event.target.value = '';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      });
+
+      function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      loader.load('./lion.glb', gltf => {
+        try { show(gltf, 'lion.glb'); }
+        catch (error) { console.warn('Default model could not be displayed:', error); setStatus('Choose a GLB file to begin'); }
+      }, undefined, error => {
+        console.info('Optional default lion.glb not found:', error);
+        setStatus('Choose a GLB file to begin');
+      });
+    } catch (error) {
+      console.error('Viewer startup failed:', error);
+      setStatus(error.message || '3D viewer could not start. Check your internet connection and reload.', true);
+    }
   </script>
 </body>
 </html>
